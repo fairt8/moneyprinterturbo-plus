@@ -8,7 +8,12 @@ from app.utils import file_security, utils
 
 
 def task_video_path(task_id: str) -> str | None:
-    """Return a real video file for this task, or None when it is not ready."""
+    """Return the finished video (with voiceover and captions) for this task.
+
+    ``videos`` holds the final renders. ``combined_videos`` is only the silent
+    visual track made before the voiceover, captions and music are added, so it
+    is used only when no final render exists.
+    """
 
     from app.services import state as sm
 
@@ -19,7 +24,7 @@ def task_video_path(task_id: str) -> str | None:
     tasks_root = os.path.realpath(utils.task_dir())
     task_root = os.path.realpath(utils.task_dir(task_id))
     candidates: list[str] = []
-    for key in ("combined_videos", "videos"):
+    for key in ("videos", "combined_videos"):
         values = task.get(key) or []
         if isinstance(values, list):
             candidates.extend(value for value in values if isinstance(value, str))
@@ -38,7 +43,10 @@ def task_video_path(task_id: str) -> str | None:
 
     if not os.path.isdir(task_root):
         return None
-    for name in sorted(os.listdir(task_root)):
-        if name.lower().endswith((".mp4", ".mov", ".mkv", ".webm")):
-            return os.path.join(task_root, name)
-    return None
+    found = sorted(
+        name for name in os.listdir(task_root)
+        if name.lower().endswith((".mp4", ".mov", ".mkv", ".webm"))
+    )
+    # Prefer final-N over combined-N, temp clips and the silent AI visuals file.
+    found.sort(key=lambda n: 0 if n.lower().startswith("final") else (2 if n.lower().startswith("combined") else 1))
+    return os.path.join(task_root, found[0]) if found else None
